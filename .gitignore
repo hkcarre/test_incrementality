@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
+data/tests.csv
+.env
+*.egg-info/
+dist/
+build/
