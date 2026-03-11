@@ -11,7 +11,13 @@ import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime, timedelta
 from pathlib import Path
-import json
+
+# Detect if running on Streamlit Cloud (no criteopy available)
+try:
+    import criteopy  # noqa: F401
+    _HAS_CRITEOPY = True
+except ImportError:
+    _HAS_CRITEOPY = False
 
 # ── Page config ──
 st.set_page_config(
@@ -328,7 +334,11 @@ with st.sidebar:
     """, unsafe_allow_html=True)
     st.markdown("## Settings")
 
-    data_mode = st.radio("Data source", ["Live (Presto + Vertica)", "Demo data"], index=1)
+    if _HAS_CRITEOPY:
+        data_mode = st.radio("Data source", ["Live (Presto + Vertica)", "Demo data"], index=1)
+    else:
+        data_mode = "Demo data"
+        st.caption("Cloud mode — using demo data")
 
     if data_mode.startswith("Live"):
         try:
