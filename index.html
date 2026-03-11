@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EMEA Incrementality Ops — AXSI Team</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<style>
+:root {
+    --criteo-orange: #FE5000;
+    --criteo-blue:   #006CD6;
+    --criteo-dark:   #121212;
+    --criteo-light:  #F8F9FA;
+    --criteo-gray:   #6A6A6A;
+    --criteo-border: #EFEFEF;
+    --criteo-green:  #27ae60;
+    --criteo-amber:  #f39c12;
+    --criteo-white:  #FFFFFF;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+body {
+    font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+    color: var(--criteo-dark);
+    background: var(--criteo-white);
+    display: flex;
+    min-height: 100vh;
+}
+
+/* ── Sidebar ── */
+.sidebar {
+    width: 260px;
+    min-width: 260px;
+    background: var(--criteo-dark);
+    color: rgba(255,255,255,0.85);
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+}
+.sidebar::after {
+    content: "";
+    position: absolute;
+    bottom: 0; left: 0;
+    width: 100%; height: 4px;
+    background: var(--criteo-orange);
+}
+.sidebar h2 { color: #fff; font-size: 1rem; font-weight: 700; margin-top: 8px; }
+.sidebar .logo-text {
+    font-weight: 900; font-size: 2.2rem; color: var(--criteo-orange);
+    font-family: 'Inter', sans-serif; letter-spacing: -0.04em;
+}
+.sidebar .logo-sub {
+    font-size: 0.65rem; color: rgba(255,255,255,0.4);
+    letter-spacing: 0.15em; text-transform: uppercase; margin-top: 2px;
+}
+.sidebar hr { border: none; border-top: 1px solid rgba(255,255,255,0.12); }
+.sidebar .meta { font-size: 0.8rem; color: rgba(255,255,255,0.6); line-height: 1.7; }
+.sidebar .meta b { color: rgba(255,255,255,0.85); }
+.sidebar .caption {
+    font-size: 0.7rem; color: rgba(255,255,255,0.35);
+    margin-top: auto; text-align: center;
+}
+.sidebar label { font-size: 0.75rem; color: rgba(255,255,255,0.5); display: block; margin-bottom: 4px; }
+.sidebar select, .sidebar input[type="date"] {
+    width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.08); color: #fff; font-family: inherit; font-size: 0.8rem;
+}
+
+/* ── Main ── */
+.main { flex: 1; padding: 28px 36px; overflow-x: hidden; }
+.header-row { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+.header-row h1 { font-weight: 900; font-size: 1.6rem; letter-spacing: -0.03em; }
+.badge {
+    background: var(--criteo-orange); color: #fff; padding: 4px 12px;
+    border-radius: 20px; font-size: 0.7rem; font-weight: 700;
+}
+.header-bar {
+    height: 4px; border-radius: 2px; margin-bottom: 24px;
+    background: linear-gradient(90deg, var(--criteo-orange), var(--criteo-blue));
+}
+
+/* ── KPIs ── */
+.kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 24px; }
+.kpi-card {
+    background: var(--criteo-light); border-radius: 14px; padding: 16px 20px;
+    border: 1px solid var(--criteo-border); box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+.kpi-card .label {
+    font-size: 0.65rem; color: var(--criteo-gray); text-transform: uppercase;
+    letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;
+}
+.kpi-card .value {
+    font-size: 1.8rem; font-weight: 900; color: var(--criteo-orange);
+    letter-spacing: -0.03em;
+}
+
+/* ── Tabs ── */
+.tabs { display: flex; border-bottom: 2px solid var(--criteo-border); margin-bottom: 20px; }
+.tab-btn {
+    padding: 10px 20px; font-family: inherit; font-weight: 600; font-size: 0.85rem;
+    color: var(--criteo-gray); background: none; border: none; cursor: pointer;
+    border-bottom: 3px solid transparent; margin-bottom: -2px; transition: all 0.15s;
+}
+.tab-btn.active { color: var(--criteo-orange); border-bottom-color: var(--criteo-orange); }
+.tab-btn:hover { color: var(--criteo-dark); }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ── Tables ── */
+table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 12px; }
+th {
+    background: var(--criteo-dark); color: #fff; font-weight: 700; font-size: 0.75rem;
+    padding: 10px 12px; text-align: left;
+}
+td { padding: 10px 12px; border-bottom: 1px solid var(--criteo-border); }
+tr:hover td { background: var(--criteo-light); }
+
+/* ── Section headers ── */
+.section-title { font-size: 1.1rem; font-weight: 900; margin: 16px 0 8px; letter-spacing: -0.02em; }
+.section-sub { font-size: 0.75rem; color: var(--criteo-gray); margin-bottom: 12px; }
+
+/* ── Charts ── */
+.chart-container { margin: 16px 0; }
+
+/* ── Footer ── */
+.footer {
+    text-align: center; padding: 24px 0 8px; color: var(--criteo-gray);
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em;
+    border-top: 1px solid var(--criteo-border); margin-top: 32px;
+}
+
+/* ── Test Entry Form ── */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin: 16px 0; }
+.form-group label { display: block; font-size: 0.75rem; font-weight: 600; color: var(--criteo-gray); margin-bottom: 4px; }
+.form-group input, .form-group select, .form-group textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--criteo-border);
+    border-radius: 8px; font-family: inherit; font-size: 0.85rem;
+}
+.form-group textarea { resize: vertical; min-height: 60px; }
+.btn-primary {
+    background: var(--criteo-orange); color: #fff; border: none; padding: 10px 24px;
+    border-radius: 8px; font-family: inherit; font-weight: 700; font-size: 0.85rem;
+    cursor: pointer; transition: opacity 0.15s;
+}
+.btn-primary:hover { opacity: 0.85; }
+.btn-secondary {
+    background: var(--criteo-light); color: var(--criteo-dark); border: 1px solid var(--criteo-border);
+    padding: 10px 24px; border-radius: 8px; font-family: inherit; font-weight: 600;
+    font-size: 0.85rem; cursor: pointer;
+}
+.toast {
+    position: fixed; bottom: 24px; right: 24px; background: var(--criteo-green);
+    color: #fff; padding: 12px 24px; border-radius: 10px; font-weight: 600;
+    font-size: 0.85rem; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 100;
+}
+.toast.show { opacity: 1; }
+
+@media (max-width: 1100px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; }
+    .kpi-row { grid-template-columns: repeat(3, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ SIDEBAR ═══ -->
+<aside class="sidebar">
+    <div>
+        <div class="logo-text">criteo</div>
+        <div class="logo-sub">AXSI Team &middot; EMEA Ops</div>
+    </div>
+    <h2>Settings</h2>
+    <div class="meta">Cloud mode &mdash; demo data</div>
+    <hr>
+    <div class="meta">
+        <b>Window:</b> 2025-01-01 &rarr; today<br>
+        <b>Team:</b> 4 assignees<br>
+        <b>Capacity:</b> 5 tests / person<br>
+        <b>Test duration:</b> 8 weeks<br>
+        <b>Median lag:</b> 55 days
+    </div>
+    <hr>
+    <div>
+        <label>Filter assignees</label>
+        <select id="assigneeFilter" multiple size="4">
+            <option value="e.perezheredia" selected>e.perezheredia</option>
+            <option value="j.bacchilega" selected>j.bacchilega</option>
+            <option value="a.valbuenasanchez" selected>a.valbuenasanchez</option>
+            <option value="h.carre" selected>h.carre</option>
+        </select>
+    </div>
+    <div class="caption">Built by AXSI Team &middot; Criteo 2026</div>
+</aside>
+
+<!-- ═══ MAIN ═══ -->
+<div class="main">
+    <div class="header-row">
+        <h1>EMEA Incrementality Operations</h1>
+        <span class="badge">DASHBOARD</span>
+    </div>
+    <div class="header-bar"></div>
+
+    <!-- KPIs -->
+    <div class="kpi-row" id="kpiRow"></div>
+
+    <!-- Tabs -->
+    <div class="tabs" id="tabBar"></div>
+
+    <!-- Tab Panels -->
+    <div id="panelGantt" class="tab-panel active">
+        <div class="section-title">Timeline by Assignee</div>
+        <div class="chart-container" id="chartGantt"></div>
+    </div>
+    <div id="panelCapacity" class="tab-panel">
+        <div class="section-title">Capacity Over Time</div>
+        <div class="chart-container" id="chartCapacity"></div>
+        <div class="section-title" style="margin-top:24px;">Utilization Heatmap</div>
+        <div class="chart-container" id="chartHeatmap"></div>
+    </div>
+    <div id="panelActive" class="tab-panel">
+        <div class="section-title">Active Tests &mdash; Detailed View</div>
+        <div id="tableActive"></div>
+    </div>
+    <div id="panelPrelaunch" class="tab-panel">
+        <div class="section-title">Pre-launch Pipeline</div>
+        <div class="section-sub">Estimated test start based on median lag of 55 days from ticket creation</div>
+        <div id="tablePrelaunch"></div>
+    </div>
+    <div id="panelEntry" class="tab-panel">
+        <div class="section-title">Test Entry</div>
+        <div class="section-sub">Add new tests or edit existing entries. Saved in your browser (localStorage).</div>
+        <details id="entryFormToggle" open>
+            <summary style="cursor:pointer; font-weight:700; margin:12px 0;">Add new test</summary>
+            <div class="form-grid" id="entryForm">
+                <div class="form-group">
+                    <label>Assignee</label>
+                    <select id="fAssignee">
+                        <option>e.perezheredia</option>
+                        <option>j.bacchilega</option>
+                        <option>a.valbuenasanchez</option>
+                        <option>h.carre</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select id="fStatus">
+                        <option>Draft</option>
+                        <option selected>Pre-launch</option>
+                        <option>Active</option>
+                        <option>Completed</option>
+                        <option>Cancelled</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Partner name</label><input id="fPartner" type="text"></div>
+                <div class="form-group"><label>Partner ID</label><input id="fPartnerId" type="text"></div>
+                <div class="form-group">
+                    <label>Test type</label>
+                    <select id="fType">
+                        <option>Incrementality</option>
+                        <option>Brand Lift</option>
+                        <option>Conversion Lift</option>
+                        <option>Geo-based</option>
+                        <option>PSA/Ghost Ads</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Jira key</label><input id="fJira" type="text" placeholder="INCR-450"></div>
+                <div class="form-group"><label>Start date</label><input id="fStart" type="date"></div>
+                <div class="form-group"><label>End date</label><input id="fEnd" type="date"></div>
+                <div class="form-group"><label>Spend (EUR)</label><input id="fSpend" type="number" value="0" min="0" step="500"></div>
+                <div class="form-group"><label>Notes</label><textarea id="fNotes" rows="2"></textarea></div>
+            </div>
+            <div style="margin:12px 0; display:flex; gap:12px;">
+                <button class="btn-primary" onclick="addEntry()">Add test</button>
+            </div>
+        </details>
+        <div id="entryTable" style="margin-top:16px;"></div>
+        <div style="margin-top:12px; display:flex; gap:12px;" id="entryActions"></div>
+    </div>
+
+    <!-- Capacity Summary -->
+    <hr style="margin:28px 0 16px; border:none; border-top:1px solid var(--criteo-border);">
+    <div class="section-title">Capacity Summary</div>
+    <div id="tableSummary"></div>
+
+    <div class="footer" id="footer"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// DEMO DATA (mirrors app.py demo data)
+// ═══════════════════════════════════════════════════════
+const TODAY = new Date();
+TODAY.setHours(0,0,0,0);
+const CFG = { capacity: 5, durationWeeks: 8, medianLag: 55 };
+
+function addDays(d, n) { const r = new Date(d); r.setDate(r.getDate() + n); return r; }
+function addWeeks(d, n) { return addDays(d, n * 7); }
+function fmt(d) { return d.toISOString().slice(0, 10); }
+function fmtEur(n) { return '€' + n.toLocaleString('en'); }
+
+const ACTIVE = [
+    {a:"e.perezheredia", p:"Invia Travel", d0:-42, d1:14, spend:12400},
+    {a:"e.perezheredia", p:"eDreams ODIGEO", d0:-28, d1:28, spend:8900},
+    {a:"e.perezheredia", p:"lastminute.com", d0:-14, d1:42, spend:5200},
+    {a:"j.bacchilega", p:"Decathlon", d0:-35, d1:21, spend:18300},
+    {a:"j.bacchilega", p:"MediaMarkt", d0:-21, d1:35, spend:15600},
+    {a:"j.bacchilega", p:"FNAC Darty", d0:-7, d1:49, spend:3100},
+    {a:"a.valbuenasanchez", p:"Booking.com", d0:-56, d1:0, spend:42000},
+    {a:"a.valbuenasanchez", p:"Vueling", d0:-30, d1:26, spend:9800},
+    {a:"a.valbuenasanchez", p:"Privalia", d0:-18, d1:38, spend:6700},
+    {a:"a.valbuenasanchez", p:"Zalando", d0:-10, d1:46, spend:4500},
+    {a:"h.carre", p:"Carrefour", d0:-25, d1:31, spend:11200},
+    {a:"h.carre", p:"Cdiscount", d0:-12, d1:44, spend:7800},
+].map(r => ({
+    assignee: r.a, partner: r.p, spend: r.spend,
+    start: addDays(TODAY, r.d0),
+    end: addDays(TODAY, r.d1),
+    forecastEnd: addWeeks(addDays(TODAY, r.d0), CFG.durationWeeks),
+    testId: Math.abs(hashStr(r.p + r.a)) % 900000 + 100000,
+}));
+
+const PRELAUNCH = [
+    {a:"e.perezheredia", p:"Kiwi.com", key:"INCR-401", status:"In Progress", createdAgo:-60},
+    {a:"j.bacchilega", p:"Leroy Merlin", key:"INCR-415", status:"To Do", createdAgo:-45},
+    {a:"h.carre", p:"Boulanger", key:"INCR-422", status:"In Progress", createdAgo:-30},
+    {a:"h.carre", p:"Conforama", key:"INCR-430", status:"To Do", createdAgo:-20},
+].map(r => {
+    const created = addDays(TODAY, r.createdAgo);
+    const estStart = addDays(created, CFG.medianLag);
+    return {
+        assignee: r.a, partner: r.p, key: r.key, status: r.status,
+        created, estStart,
+        forecastEnd: addWeeks(estStart, CFG.durationWeeks),
+    };
+});
+
+const ASSIGNEES = ["e.perezheredia","j.bacchilega","a.valbuenasanchez","h.carre"];
+
+function hashStr(s) { let h=0; for(let i=0;i<s.length;i++){h=((h<<5)-h)+s.charCodeAt(i); h|=0;} return h; }
+
+// ═══════════════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════════════
+const TABS = [
+    {id:"panelGantt", label:"Timeline (Gantt)"},
+    {id:"panelCapacity", label:"Capacity Over Time"},
+    {id:"panelActive", label:"Active Tests"},
+    {id:"panelPrelaunch", label:"Pre-launch Pipeline"},
+    {id:"panelEntry", label:"Test Entry"},
+];
+
+function initTabs() {
+    const bar = document.getElementById('tabBar');
+    TABS.forEach((t, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'tab-btn' + (i === 0 ? ' active' : '');
+        btn.textContent = t.label;
+        btn.onclick = () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById(t.id).classList.add('active');
+        };
+        bar.appendChild(btn);
+    });
+}
+
+// ═══════════════════════════════════════════════════════
+// KPIs
+// ═══════════════════════════════════════════════════════
+function renderKPIs() {
+    const sel = getSelectedAssignees();
+    const active = ACTIVE.filter(r => sel.includes(r.assignee));
+    const pre = PRELAUNCH.filter(r => sel.includes(r.assignee));
+    const cap = CFG.capacity * sel.length;
+    const totalSpend = active.reduce((s, r) => s + r.spend, 0);
+    const util = cap > 0 ? Math.round(active.length / cap * 100) + '%' : '—';
+
+    const kpis = [
+        {label:"Active Tests", value: active.length},
+        {label:"Pre-launch", value: pre.length},
+        {label:"Team Capacity", value: active.length + '/' + cap},
+        {label:"Utilization", value: util},
+        {label:"Total Spend", value: fmtEur(totalSpend)},
+    ];
+    document.getElementById('kpiRow').innerHTML = kpis.map(k =>
+        `<div class="kpi-card"><div class="label">${k.label}</div><div class="value">${k.value}</div></div>`
+    ).join('');
+}
+
+function getSelectedAssignees() {
+    const sel = document.getElementById('assigneeFilter');
+    return Array.from(sel.selectedOptions).map(o => o.value);
+}
+
+// ═══════════════════════════════════════════════════════
+// GANTT CHART
+// ═══════════════════════════════════════════════════════
+function renderGantt() {
+    const sel = getSelectedAssignees();
+    const traces = [];
+
+    // Active
+    const activeF = ACTIVE.filter(r => sel.includes(r.assignee));
+    if (activeF.length) {
+        traces.push({
+            type: 'bar', orientation: 'h', name: 'Active Test',
+            y: activeF.map(r => r.partner),
+            x: activeF.map(r => (r.forecastEnd - r.start) / 86400000),
+            base: activeF.map(r => fmt(r.start)),
+            marker: {color: '#27ae60'},
+            hovertext: activeF.map(r => `${r.partner}<br>Test #${r.testId} · ${fmtEur(r.spend)}<br>${fmt(r.start)} → ${fmt(r.forecastEnd)}`),
+            hoverinfo: 'text',
+        });
+    }
+
+    // Pre-launch waiting
+    const preF = PRELAUNCH.filter(r => sel.includes(r.assignee));
+    if (preF.length) {
+        traces.push({
+            type: 'bar', orientation: 'h', name: 'Pre-launch: Waiting',
+            y: preF.map(r => r.partner),
+            x: preF.map(r => (r.estStart - r.created) / 86400000),
+            base: preF.map(r => fmt(r.created)),
+            marker: {color: '#f39c12'},
+            hovertext: preF.map(r => `${r.partner}<br>${r.key} · ${r.status}<br>Created ${fmt(r.created)} → Est. start ${fmt(r.estStart)}`),
+            hoverinfo: 'text',
+        });
+        traces.push({
+            type: 'bar', orientation: 'h', name: 'Pre-launch: Est. Test',
+            y: preF.map(r => r.partner),
+            x: preF.map(r => (r.forecastEnd - r.estStart) / 86400000),
+            base: preF.map(r => fmt(r.estStart)),
+            marker: {color: '#e67e22'},
+            hovertext: preF.map(r => `${r.partner}<br>${r.key}<br>Est. test ${fmt(r.estStart)} → ${fmt(r.forecastEnd)}`),
+            hoverinfo: 'text',
+        });
+    }
+
+    const layout = {
+        barmode: 'overlay',
+        xaxis: {type: 'date', title: ''},
+        yaxis: {autorange: 'reversed'},
+        height: Math.max(400, (activeF.length + preF.length) * 32 + 100),
+        margin: {l: 150, t: 40, b: 40, r: 20},
+        font: {family: 'Inter', size: 12, color: '#121212'},
+        legend: {orientation: 'h', y: 1.08, x: 0.5, xanchor: 'center'},
+        plot_bgcolor: '#FAFAFA', paper_bgcolor: '#fff',
+        shapes: [{
+            type: 'line', x0: fmt(TODAY), x1: fmt(TODAY), y0: 0, y1: 1,
+            yref: 'paper', line: {color: 'red', dash: 'dash', width: 2},
+        }],
+        annotations: [{
+            x: fmt(TODAY), y: 1.02, yref: 'paper', text: 'Today',
+            showarrow: false, font: {color: 'red', size: 12},
+        }],
+    };
+    Plotly.newPlot('chartGantt', traces, layout, {responsive: true});
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPACITY CHART + HEATMAP
+// ═══════════════════════════════════════════════════════
+function renderCapacity() {
+    const sel = getSelectedAssignees();
+    const minDate = new Date(Math.min(...ACTIVE.map(r => r.start), TODAY.getTime() - 56*86400000));
+    const maxDate = new Date(Math.max(...ACTIVE.map(r => r.forecastEnd), ...PRELAUNCH.map(r => r.forecastEnd)));
+    const weeks = [];
+    let d = new Date(minDate); d.setDate(d.getDate() - d.getDay() + 1);
+    while (d <= addDays(maxDate, 14)) { weeks.push(new Date(d)); d = addDays(d, 7); }
+
+    const teamCap = CFG.capacity * sel.length;
+    const dates = weeks.map(fmt);
+    const actCounts = weeks.map(w => {
+        return ACTIVE.filter(r => sel.includes(r.assignee) && r.start <= w && r.forecastEnd >= w).length;
+    });
+    const preCounts = weeks.map(w => {
+        return PRELAUNCH.filter(r => sel.includes(r.assignee) && r.estStart <= w && r.forecastEnd >= w).length;
+    });
+
+    Plotly.newPlot('chartCapacity', [
+        {x: dates, y: actCounts, name: 'Active', fill: 'tozeroy', line: {color: '#27ae60'}, fillcolor: 'rgba(39,174,96,0.3)'},
+        {x: dates, y: preCounts, name: 'Pre-launch (est.)', fill: 'tozeroy', line: {color: '#e67e22'}, fillcolor: 'rgba(230,126,34,0.3)'},
+    ], {
+        height: 350,
+        xaxis: {type: 'date'},
+        yaxis: {dtick: 1, rangemode: 'tozero', title: 'Tests'},
+        font: {family: 'Inter', size: 12, color: '#121212'},
+        legend: {orientation: 'h', y: 1.1, x: 0.5, xanchor: 'center'},
+        plot_bgcolor: '#FAFAFA', paper_bgcolor: '#fff',
+        shapes: [
+            {type: 'line', x0: fmt(TODAY), x1: fmt(TODAY), y0: 0, y1: 1, yref: 'paper', line: {color: 'gray', dash: 'dot', width: 1}},
+            {type: 'line', y0: teamCap, y1: teamCap, x0: 0, x1: 1, xref: 'paper', line: {color: 'red', dash: 'dash', width: 2}},
+        ],
+        annotations: [{x: 1, xref: 'paper', y: teamCap, text: `Capacity (${teamCap})`, showarrow: false, font: {color: 'red', size: 11}, xanchor: 'right'}],
+    }, {responsive: true});
+
+    // Heatmap
+    const heatZ = []; const heatY = [];
+    sel.forEach(a => {
+        heatY.push(a);
+        heatZ.push(weeks.map(w => {
+            const act = ACTIVE.filter(r => r.assignee === a && r.start <= w && r.forecastEnd >= w).length;
+            const pre = PRELAUNCH.filter(r => r.assignee === a && r.estStart <= w && r.forecastEnd >= w).length;
+            return act + pre;
+        }));
+    });
+    Plotly.newPlot('chartHeatmap', [{
+        z: heatZ, x: dates, y: heatY, type: 'heatmap',
+        colorscale: [[0,'#e8f5e9'],[0.5,'#fff3e0'],[0.8,'#ffccbc'],[1,'#ef5350']],
+        colorbar: {title: 'Tests', thickness: 15},
+    }], {
+        height: 200, margin: {l: 150, t: 10, b: 40, r: 20},
+        xaxis: {type: 'date'}, font: {family: 'Inter', size: 11},
+    }, {responsive: true});
+}
+
+// ═══════════════════════════════════════════════════════
+// TABLES
+// ═══════════════════════════════════════════════════════
+function makeTable(cols, rows) {
+    let html = '<table><thead><tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+    rows.forEach(r => { html += '<tr>' + r.map(v => `<td>${v}</td>`).join('') + '</tr>'; });
+    html += '</tbody></table>';
+    return html;
+}
+
+function renderTables() {
+    const sel = getSelectedAssignees();
+
+    // Active
+    const activeF = ACTIVE.filter(r => sel.includes(r.assignee));
+    document.getElementById('tableActive').innerHTML = makeTable(
+        ['Assignee','Partner','Test ID','Start','Est. End','Spend'],
+        activeF.sort((a,b) => a.assignee.localeCompare(b.assignee) || a.forecastEnd - b.forecastEnd)
+            .map(r => [r.assignee, r.partner, r.testId, fmt(r.start), fmt(r.forecastEnd), fmtEur(r.spend)])
+    );
+
+    // Pre-launch
+    const preF = PRELAUNCH.filter(r => sel.includes(r.assignee));
+    document.getElementById('tablePrelaunch').innerHTML = makeTable(
+        ['Assignee','Partner','Jira Key','Status','Created','Est. Start','Est. End'],
+        preF.sort((a,b) => a.assignee.localeCompare(b.assignee) || a.estStart - b.estStart)
+            .map(r => [r.assignee, r.partner, r.key, r.status, fmt(r.created), fmt(r.estStart), fmt(r.forecastEnd)])
+    );
+
+    // Summary
+    const summaryRows = sel.map(a => {
+        const act = ACTIVE.filter(r => r.assignee === a);
+        const pre = PRELAUNCH.filter(r => r.assignee === a);
+        const total = act.length + pre.length;
+        const util = Math.round(act.length / CFG.capacity * 100) + '%';
+        const actNames = act.map(r => r.partner).join(', ') || '—';
+        const preNames = pre.map(r => r.partner).join(', ') || '—';
+        let nextSlot = 'NOW';
+        if (total >= CFG.capacity) {
+            const sorted = act.slice().sort((a,b) => a.forecastEnd - b.forecastEnd);
+            nextSlot = sorted.length ? fmt(sorted[0].forecastEnd) : '—';
+        }
+        return [a, act.length, pre.length, total, util, actNames, preNames, nextSlot];
+    });
+    document.getElementById('tableSummary').innerHTML = makeTable(
+        ['Assignee','Active','Pre-launch','Total Pipeline','Utilization','Active Partners','Pre-launch Partners','Next Slot'],
+        summaryRows
+    );
+}
+
+// ═══════════════════════════════════════════════════════
+// TEST ENTRY (localStorage)
+// ═══════════════════════════════════════════════════════
+const LS_KEY = 'axsi_test_entries';
+
+function getEntries() {
+    try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch { return []; }
+}
+
+function saveEntries(entries) { localStorage.setItem(LS_KEY, JSON.stringify(entries)); }
+
+function addEntry() {
+    const partner = document.getElementById('fPartner').value.trim();
+    if (!partner) { showToast('Partner name is required', true); return; }
+    const entries = getEntries();
+    entries.push({
+        assignee: document.getElementById('fAssignee').value,
+        partner,
+        partnerId: document.getElementById('fPartnerId').value.trim(),
+        testType: document.getElementById('fType').value,
+        jiraKey: document.getElementById('fJira').value.trim(),
+        status: document.getElementById('fStatus').value,
+        start: document.getElementById('fStart').value,
+        end: document.getElementById('fEnd').value,
+        spend: document.getElementById('fSpend').value,
+        notes: document.getElementById('fNotes').value.trim(),
+        createdAt: new Date().toISOString().slice(0, 19),
+    });
+    saveEntries(entries);
+    renderEntries();
+    // Clear form
+    ['fPartner','fPartnerId','fJira','fNotes'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('fSpend').value = '0';
+    showToast('Test added for ' + partner);
+}
+
+function deleteEntry(idx) {
+    const entries = getEntries();
+    entries.splice(idx, 1);
+    saveEntries(entries);
+    renderEntries();
+}
+
+function renderEntries() {
+    const entries = getEntries();
+    if (!entries.length) {
+        document.getElementById('entryTable').innerHTML = '<div style="color:var(--criteo-gray);font-size:0.85rem;padding:16px;">No tests entered yet. Use the form above to add the first one.</div>';
+        document.getElementById('entryActions').innerHTML = '';
+        return;
+    }
+    let html = '<table><thead><tr><th>Assignee</th><th>Partner</th><th>Type</th><th>Jira</th><th>Status</th><th>Start</th><th>End</th><th>Spend</th><th>Notes</th><th></th></tr></thead><tbody>';
+    entries.forEach((e, i) => {
+        html += `<tr><td>${e.assignee}</td><td>${e.partner}</td><td>${e.testType}</td><td>${e.jiraKey||'—'}</td><td>${e.status}</td><td>${e.start||'—'}</td><td>${e.end||'—'}</td><td>${e.spend? fmtEur(+e.spend):'—'}</td><td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;">${e.notes||'—'}</td><td><button onclick="deleteEntry(${i})" style="background:none;border:none;color:#e74c3c;cursor:pointer;font-weight:700;">✕</button></td></tr>`;
+    });
+    html += '</tbody></table>';
+    document.getElementById('entryTable').innerHTML = html;
+
+    // Export CSV button
+    document.getElementById('entryActions').innerHTML = `<button class="btn-secondary" onclick="exportCSV()">Export CSV</button>`;
+}
+
+function exportCSV() {
+    const entries = getEntries();
+    if (!entries.length) return;
+    const cols = ['assignee','partner','partnerId','testType','jiraKey','status','start','end','spend','notes','createdAt'];
+    let csv = cols.join(',') + '\n';
+    entries.forEach(e => {
+        csv += cols.map(c => {
+            let v = (e[c] || '').toString();
+            if (v.includes(',') || v.includes('"') || v.includes('\n')) v = '"' + v.replace(/"/g, '""') + '"';
+            return v;
+        }).join(',') + '\n';
+    });
+    const blob = new Blob([csv], {type: 'text/csv'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'tests_export.csv';
+    a.click();
+}
+
+function showToast(msg, isError) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.background = isError ? '#e74c3c' : '#27ae60';
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+function renderAll() {
+    renderKPIs();
+    renderGantt();
+    renderCapacity();
+    renderTables();
+    renderEntries();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initTabs();
+    // Set default dates in form
+    document.getElementById('fStart').value = fmt(TODAY);
+    document.getElementById('fEnd').value = fmt(addWeeks(TODAY, CFG.durationWeeks));
+    // Footer
+    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    document.getElementById('footer').textContent = `Criteo · AXSI Team · Confidential & Proprietary · ${months[TODAY.getMonth()]} ${TODAY.getFullYear()}`;
+
+    renderAll();
+
+    // Re-render on assignee filter change
+    document.getElementById('assigneeFilter').addEventListener('change', renderAll);
+});
+</script>
+</body>
+</html>
